@@ -635,6 +635,49 @@ cmd_shspawnas.setPreHook(function (id, cmdline, parsed_json, ...parsed_lines) {
 // Register Command Group
 // ========================================
 
+// ========================================
+// Added from upstream (TrustedSec, 2026)
+// ========================================
+
+var cmd_disableuser = ax.create_command("disableuser", "Disables a user account", "disableuser jdoe CORP");
+cmd_disableuser.addArgString("username", true);
+cmd_disableuser.addArgString("domain", "Domain, or empty for a local account", "");
+cmd_disableuser.setPreHook(function (id, cmdline, parsed_json, ...parsed_lines) {
+    // BOF reads domain/host first, then user name (same as enableuser).
+    let bof_params = ax.bof_pack("wstr,wstr", [parsed_json["domain"] || "", parsed_json["username"]]);
+    let bof_path = ax.script_dir() + "disableuser/disableuser." + ax.arch(id) + ".o";
+    ax.execute_alias(id, cmdline, `execute bof ${bof_path} ${bof_params}`, "Task: Disable user account");
+});
+
+var cmd_ask_mfa = ax.create_command("ask_mfa", "Show a Microsoft Authenticator-style approval prompt with a number", "ask_mfa 42");
+cmd_ask_mfa.addArgInt("number", true, "Number to display (0-99)");
+cmd_ask_mfa.setPreHook(function (id, cmdline, parsed_json, ...parsed_lines) {
+    let number = parsed_json["number"];
+    if (!(number >= 0 && number <= 99)) {
+        throw new Error("number must be between 0 and 99");
+    }
+    let bof_params = ax.bof_pack("int", [number]);
+    let bof_path = ax.script_dir() + "ask_mfa/ask_mfa." + ax.arch(id) + ".o";
+    ax.execute_alias(id, cmdline, `execute bof ${bof_path} ${bof_params}`, "Task: Ask MFA");
+});
+
+var cmd_stayawake = ax.create_command("stayawake", "Keep the system and/or display awake (SetThreadExecutionState)", "stayawake 1 0 1");
+cmd_stayawake.addArgInt("awake", true, "Keep the system awake: 0 or 1");
+cmd_stayawake.addArgInt("away", "Away mode: 0 or 1 (only with awake 1)", 0);
+cmd_stayawake.addArgInt("display", "Keep the display awake: 0 or 1 (only with awake 1)", 0);
+cmd_stayawake.setPreHook(function (id, cmdline, parsed_json, ...parsed_lines) {
+    let awake = parsed_json["awake"], away = parsed_json["away"] || 0, display = parsed_json["display"] || 0;
+    for (let v of [awake, away, display]) {
+        if (v !== 0 && v !== 1) throw new Error("awake, away and display must each be 0 or 1");
+    }
+    if (awake === 0 && (away !== 0 || display !== 0)) {
+        throw new Error("away and display cannot be set when awake is 0");
+    }
+    let bof_params = ax.bof_pack("short,short,short", [awake, away, display]);
+    let bof_path = ax.script_dir() + "stayawake/stayawake." + ax.arch(id) + ".o";
+    ax.execute_alias(id, cmdline, `execute bof ${bof_path} ${bof_params}`, "Task: Stay awake");
+});
+
 var group_remote = ax.create_commands_group("Remote-BOF", [
     cmd_sc_description,
     cmd_sc_config,
@@ -670,6 +713,9 @@ var group_remote = ax.create_commands_group("Remote-BOF", [
     cmd_get_azure_token,
     cmd_get_priv,
     cmd_shutdown,
-    cmd_shspawnas
+    cmd_shspawnas,
+    cmd_disableuser,
+    cmd_ask_mfa,
+    cmd_stayawake
 ]);
 ax.register_commands_group(group_remote, ["beacon", "gopher", "kharon"], ["windows"], []);
