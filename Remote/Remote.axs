@@ -241,14 +241,18 @@ cmd_reg_save.setPreHook(function (id, cmdline, parsed_json, ...parsed_lines) {
 // Scheduled Task Commands
 // ========================================
 
-var cmd_schtaskscreate = ax.create_command("schtaskscreate", "Creates a scheduled task", "schtaskscreate \\\\MyTask SYSTEM CREATE task.xml");
+var cmd_schtaskscreate = ax.create_command("schtaskscreate", "Creates a scheduled task", "schtaskscreate \\\\MyTask SYSTEM CREATE task.xml  |  schtaskscreate \\\\MyTask PASSWORD CREATE task.xml -u CORP\\\\svc -p Pass123");
 cmd_schtaskscreate.addArgString("taskpath", true);
 cmd_schtaskscreate.addArgString("usermode", true);
 cmd_schtaskscreate.addArgString("forcemode", true);
 cmd_schtaskscreate.addArgString("xmlfile", true);
 cmd_schtaskscreate.addArgString("hostname", "Remote hostname", "");
+cmd_schtaskscreate.addArgFlagString("-u", "username", "Run-as user (USERMODE PASSWORD)", "");
+cmd_schtaskscreate.addArgFlagString("-p", "password", "Run-as password (USERMODE PASSWORD)", "");
 cmd_schtaskscreate.setPreHook(function (id, cmdline, parsed_json, ...parsed_lines) {
     let hostname = parsed_json["hostname"];
+    let username = parsed_json["username"] || "";
+    let password = parsed_json["password"] || "";
     let taskpath = parsed_json["taskpath"];
     let usermode = parsed_json["usermode"];
     let forcemode = parsed_json["forcemode"];
@@ -258,8 +262,12 @@ cmd_schtaskscreate.setPreHook(function (id, cmdline, parsed_json, ...parsed_line
     if (usermode === "USER") mode = 0;
     else if (usermode === "SYSTEM") mode = 1;
     else if (usermode === "XML") mode = 2;
+    else if (usermode === "PASSWORD") mode = 3;
     else {
-        throw new Error("USERMODE must be USER, SYSTEM, or XML");
+        throw new Error("USERMODE must be USER, SYSTEM, XML, or PASSWORD");
+    }
+    if (mode === 3 && !username) {
+        throw new Error("USERMODE PASSWORD needs -u <username> and -p <password>");
     }
 
     let force;
@@ -274,7 +282,8 @@ cmd_schtaskscreate.setPreHook(function (id, cmdline, parsed_json, ...parsed_line
         throw new Error("Failed to read XML file: " + xmlfile);
     }
 
-    let bof_params = ax.bof_pack("wstr,wstr,wstr,int,int", [hostname, taskpath, xmldata, mode, force]);
+    // Order matches the BOF: hostname, username, password, taskpath, xml, mode, force.
+    let bof_params = ax.bof_pack("wstr,wstr,wstr,wstr,wstr,int,int", [hostname, username, password, taskpath, xmldata, mode, force]);
     let bof_path = ax.script_dir() + "schtaskscreate/schtaskscreate." + ax.arch(id) + ".o";
     ax.execute_alias(id, cmdline, `execute bof ${bof_path} ${bof_params}`, "Task: Create scheduled task");
 });
